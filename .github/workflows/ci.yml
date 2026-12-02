@@ -83,15 +83,6 @@ jobs:
         run: |
           make coverage
 
-      - name: Run luacov-lcov manually to generate lcov.info
-        run: |
-          eval "$(luarocks --lua-version=5.1 path --bin)"
-          echo "LuaRocks PATH: $PATH"
-          which luacov || echo "luacov still not found"
-          luacov -t LcovReporter > lcov.info
-          ls -l lcov.info
-
-
       - name: Upload code coverage
         uses: codecov/codecov-action@v4
         with:

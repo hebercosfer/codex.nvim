@@ -17,18 +17,20 @@ CODEX_BIN ?= codex
 
 .PHONY: test test-codex coverage coverage-update clean install-deps
 
+# Do not auto-load plugin/codex.lua: its default setup can prompt or start processes.
 # Unit specs only: they stub termopen and never start a Codex or Claude process.
 # tests/bin holds a stand-in `codex`, so a missing CLI on the machine never starts an install prompt.
 test:
 	@bash -c 'mkdir -p /tmp/codex-nvim-empty-config && \
 	  if command -v luarocks >/dev/null 2>&1; then eval "$$(luarocks --lua-version=5.1 path)"; fi && \
 	  PATH="$(CURDIR)/tests/bin:$$PATH" PLENARY_DIR=$(PLENARY_DIR) XDG_CONFIG_HOME=/tmp/codex-nvim-empty-config \
-	  nvim --headless -u tests/minimal_init.lua -c "PlenaryBustedDirectory tests/specs/ { minimal_init = '\''tests/minimal_init.lua'\'', sequential = true }"'
+	  nvim --headless --noplugin -u tests/minimal_init.lua -c "runtime plugin/plenary.vim" -c "PlenaryBustedDirectory tests/specs/ { minimal_init = '\''tests/minimal_init.lua'\'', sequential = true }"'
 
 # Contract spec against a real `codex app-server`: CLI flags and the initialize handshake.
 test-codex:
-	PLENARY_DIR=$(PLENARY_DIR) CODEX_BIN=$(CODEX_BIN) \
-	nvim --headless -u tests/minimal_init.lua -c "PlenaryBustedFile tests/integration/codex_cli_spec.lua"
+	@mkdir -p /tmp/codex-nvim-empty-config
+	XDG_CONFIG_HOME=/tmp/codex-nvim-empty-config PLENARY_DIR=$(PLENARY_DIR) CODEX_BIN=$(CODEX_BIN) \
+	nvim --headless --noplugin -u tests/minimal_init.lua -c "runtime plugin/plenary.vim" -c "PlenaryBustedFile tests/integration/codex_cli_spec.lua"
 
 # Line coverage of lua/codex, as a ratchet: `make coverage` fails when the total drops
 # below tests/coverage-baseline.txt, and `make coverage-update` raises the baseline when
@@ -41,13 +43,14 @@ coverage:
 	  if command -v luarocks >/dev/null 2>&1; then eval "$$(luarocks --lua-version=5.1 path)"; fi && \
 	  rm -f luacov.stats.out luacov.report.out lcov.info && \
 	  PATH="$(CURDIR)/tests/bin:$$PATH" CODEX_LUACOV=1 PLENARY_DIR=$(PLENARY_DIR) XDG_CONFIG_HOME=/tmp/codex-nvim-empty-config \
-	  nvim --headless -u tests/minimal_init.lua -c "PlenaryBustedDirectory tests/specs/ { minimal_init = '\''tests/minimal_init.lua'\'', sequential = true }" && \
+	  nvim --headless --noplugin -u tests/minimal_init.lua -c "runtime plugin/plenary.vim" -c "PlenaryBustedDirectory tests/specs/ { minimal_init = '\''tests/minimal_init.lua'\'', sequential = true }" && \
 	  luacov && \
 	  total=$$(awk '\''/^Total/ {gsub("%", "", $$NF); print $$NF}'\'' luacov.report.out) && \
 	  base=$$(cat $(COVERAGE_BASELINE)) && \
 	  echo "Line coverage: $$total% (baseline $$base%)" && \
-	  awk -v t="$$total" -v b="$$base" '\''BEGIN { exit (t + 0 < b + 0) }'\'' || { echo "coverage fell below the baseline; add tests, or fix the regression" >&2; exit 1; } && \
-	  luacov -t LcovReporter > lcov.info'
+	  { awk -v t="$$total" -v b="$$base" '\''BEGIN { exit (t + 0 < b + 0) }'\'' || { echo "coverage fell below the baseline; add tests, or fix the regression" >&2; exit 1; }; } && \
+	  luacov -r lcov && mv luacov.report.out lcov.info && luacov && \
+	  test -s lcov.info'
 
 # Run after `make coverage`: raises the baseline to the measured total, never lowers it.
 coverage-update:
