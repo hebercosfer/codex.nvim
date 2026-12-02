@@ -354,3 +354,95 @@ describe('codex app-server support', function()
     eq(app_dir, received_opts.cwd)
   end)
 end)
+
+describe('Neovim editor tools', function()
+  local path, buf, namespace, original_get_clients
+
+  before_each(function()
+    path = vim.fn.tempname() .. ' test.lua'
+    vim.fn.writefile({ 'alpha start', 'middle finish', 'omega' }, path)
+  end)
+
+  after_each(function()
+    if original_get_clients then
+      vim.lsp.get_active_clients = original_get_clients
+      original_get_clients = nil
+    end
+    if namespace then
+      vim.diagnostic.reset(namespace)
+      namespace = nil
+    end
+    if buf and vim.api.nvim_buf_is_valid(buf) then
+      vim.api.nvim_buf_delete(buf, { force = true })
+      buf = nil
+    end
+    vim.fn.delete(path)
+  end)
+
+  it('opens a file and selects a line range', function()
+    local result = require('codex.tools.open_file').handler { filePath = path, startLine = 1, endLine = 2 }
+    buf = vim.fn.bufnr(path)
+    assert(result.success)
+    eq(3, result.lineCount)
+    eq('Opened file and selected lines 1-2', result.message)
+    eq(1, vim.fn.line 'v')
+    eq(2, vim.fn.line '.')
+    vim.cmd 'normal! \27'
+  end)
+
+  it('selects text across lines and rejects a missing file', function()
+    local open = require('codex.tools.open_file').handler
+    local result = open { filePath = path, startText = 'start', endText = 'finish' }
+    buf = vim.fn.bufnr(path)
+    eq('Opened file and selected text at lines 1-2', result.message)
+    vim.cmd 'normal! \27'
+    local ok, err = pcall(open, { filePath = path .. '.missing' })
+    assert(not ok and tostring(err):find('File not found:', 1, true))
+  end)
+
+  it('reports and saves dirty files and returns their diagnostics', function()
+    require('codex.tools.open_file').handler { filePath = path }
+    buf = vim.fn.bufnr(path)
+    vim.api.nvim_buf_set_lines(buf, 0, 1, false, { 'changed' })
+    local dirty = require('codex.tools.check_document_dirty').handler { filePath = path }
+    assert(dirty.success and dirty.isDirty)
+    local editors = require('codex.tools.get_open_editors').handler().tabs
+    local found
+    for _, editor in ipairs(editors) do
+      if editor.fileName == path then
+        found = editor
+      end
+    end
+    assert(found and found.isDirty and found.isActive)
+    namespace = vim.api.nvim_create_namespace 'codex-tool-test'
+    vim.diagnostic.set(namespace, buf, { { lnum = 1, col = 2, message = 'test warning', severity = vim.diagnostic.severity.WARN } })
+    local diagnostics = require('codex.tools.get_diagnostics').handler { uri = vim.uri_from_fname(path) }
+    assert(diagnostics.success)
+    eq(1, #diagnostics.diagnostics)
+    eq(2, diagnostics.diagnostics[1].line)
+    eq(3, diagnostics.diagnostics[1].character)
+    eq('test warning', diagnostics.diagnostics[1].message)
+    local saved = require('codex.tools.save_document').handler { filePath = path }
+    assert(saved.success and saved.saved)
+    eq('changed', vim.fn.readfile(path)[1])
+    eq(false, require('codex.tools.check_document_dirty').handler { filePath = path }.isDirty)
+  end)
+
+  it('lists and deduplicates workspace folders', function()
+    local cwd = vim.fn.getcwd()
+    local other = vim.fn.tempname()
+    original_get_clients = vim.lsp.get_active_clients
+    vim.lsp.get_active_clients = function()
+      return { { workspace_folders = {
+        { uri = vim.uri_from_fname(cwd), name = 'duplicate' },
+        { uri = vim.uri_from_fname(other), name = 'other' },
+      } } }
+    end
+    local result = require('codex.tools.get_workspace_folders').handler()
+    assert(result.success)
+    eq(cwd, result.rootPath)
+    eq(2, #result.folders)
+    eq(other, result.folders[2].path)
+    eq('other', result.folders[2].name)
+  end)
+end)

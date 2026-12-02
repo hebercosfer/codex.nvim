@@ -313,7 +313,7 @@ describe('codex.nvim', function()
       backend = 'app_server',
       cmd = 'echo',
       autoinstall = false,
-      app_server = { ui = 'terminal' },
+      app_server = { ui = 'terminal', auto_start = false },
     }
 
     vim.cmd 'enew'
@@ -351,7 +351,7 @@ describe('codex.nvim', function()
       backend = 'app_server',
       cmd = 'echo',
       autoinstall = false,
-      app_server = { ui = 'terminal' },
+      app_server = { ui = 'terminal', auto_start = false },
     }
 
     vim.cmd 'enew'

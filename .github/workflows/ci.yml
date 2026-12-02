@@ -80,8 +80,6 @@ jobs:
           echo "$(yarn global bin)" >> $GITHUB_PATH
 
       - name: Run tests with coverage
-        env:
-          DEBUG_PLENARY: "1"
         run: |
           make coverage
 
