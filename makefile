@@ -41,16 +41,14 @@ COVERAGE_BASELINE := tests/coverage-baseline.txt
 coverage:
 	@bash -c 'mkdir -p /tmp/codex-nvim-empty-config && \
 	  if command -v luarocks >/dev/null 2>&1; then eval "$$(luarocks --lua-version=5.1 path)"; fi && \
-	  rm -f luacov.stats.out luacov.report.out lcov.info && \
+	  rm -f luacov.stats.out luacov.report.out && \
 	  PATH="$(CURDIR)/tests/bin:$$PATH" CODEX_LUACOV=1 PLENARY_DIR=$(PLENARY_DIR) XDG_CONFIG_HOME=/tmp/codex-nvim-empty-config \
 	  nvim --headless --noplugin -u tests/minimal_init.lua -c "runtime plugin/plenary.vim" -c "PlenaryBustedDirectory tests/specs/ { minimal_init = '\''tests/minimal_init.lua'\'', sequential = true }" && \
 	  luacov && \
 	  total=$$(awk '\''/^Total/ {gsub("%", "", $$NF); print $$NF}'\'' luacov.report.out) && \
 	  base=$$(cat $(COVERAGE_BASELINE)) && \
 	  echo "Line coverage: $$total% (baseline $$base%)" && \
-	  { awk -v t="$$total" -v b="$$base" '\''BEGIN { exit (t + 0 < b + 0) }'\'' || { echo "coverage fell below the baseline; add tests, or fix the regression" >&2; exit 1; }; } && \
-	  luacov -r lcov && mv luacov.report.out lcov.info && luacov && \
-	  test -s lcov.info'
+	  { awk -v t="$$total" -v b="$$base" '\''BEGIN { exit (t + 0 < b + 0) }'\'' || { echo "coverage fell below the baseline; add tests, or fix the regression" >&2; exit 1; }; }'
 
 # Run after `make coverage`: raises the baseline to the measured total, never lowers it.
 coverage-update:
@@ -61,12 +59,11 @@ coverage-update:
 	  echo "$$total" > $(COVERAGE_BASELINE) && echo "baseline raised: $$base% -> $$total%" || echo "baseline stays at $$base% (measured $$total%)"'
 
 clean:
-	rm -f luacov.stats.out lcov.info
+	rm -f luacov.stats.out
 	@echo "Cleaned coverage artifacts"
 
 install-deps:
 	luarocks --lua-version=5.1 install --local luacov
-	luarocks --lua-version=5.1 install --local luacov-reporter-lcov
 	luarocks --lua-version=5.1 install --local luacheck
 	if [ ! -d ~/.local/share/nvim/site/pack/test/start/plenary.nvim ]; then \
 		echo "Installing plenary.nvim dependency..."; \
