@@ -48,7 +48,7 @@ Example with `lazy.nvim`:
 
 ```lua
 return {
-  'coalio/codex.nvim',
+  'hebercosfer/codex.nvim',
   cmd = {
     'Codex',
     'CodexToggle',
